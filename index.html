@@ -543,8 +543,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
 const scene  = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
-camera.position.set(0, 0, 7);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+camera.position.set(0, 0, 12);
 
 const mainRT = new THREE.WebGLRenderTarget(1, 1, {
   minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
@@ -696,7 +696,7 @@ async function init(){
 // Orbit controls
 let drag=false, lastXY={x:0,y:0};
 let sph={th:0,ph:Math.PI/2}, tSph={th:0,ph:Math.PI/2};
-let camDist=7;
+let camDist=12;
 
 canvas.addEventListener('mousedown',  e=>{drag=true;lastXY={x:e.clientX,y:e.clientY};});
 window.addEventListener('mouseup',    ()=>drag=false);
@@ -706,17 +706,54 @@ window.addEventListener('mousemove',  e=>{
   tSph.ph=Math.max(0.25,Math.min(Math.PI-0.25,tSph.ph+(e.clientY-lastXY.y)*0.005));
   lastXY={x:e.clientX,y:e.clientY};
 });
-canvas.addEventListener('touchstart', e=>{drag=true;lastXY={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:true});
-window.addEventListener('touchend',   ()=>drag=false);
-window.addEventListener('touchmove',  e=>{
-  if(!drag)return;
-  tSph.th-=(e.touches[0].clientX-lastXY.x)*0.005;
-  tSph.ph=Math.max(0.25,Math.min(Math.PI-0.25,tSph.ph+(e.touches[0].clientY-lastXY.y)*0.005));
-  lastXY={x:e.touches[0].clientX,y:e.touches[0].clientY};
-},{passive:true});
-canvas.addEventListener('wheel', e=>{
-  camDist=Math.max(3.5,Math.min(14,camDist+e.deltaY*0.01));
-},{passive:true});
+// Touch: rotate (1 finger) + pinch-zoom (2 fingers)
+let pinchDist0 = null;
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length === 1) {
+    drag = true;
+    lastXY = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    pinchDist0 = null;
+  } else if (e.touches.length === 2) {
+    drag = false;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchDist0 = Math.sqrt(dx*dx + dy*dy);
+  }
+}, { passive: false });
+
+window.addEventListener('touchend', e => {
+  if (e.touches.length === 0) { drag = false; pinchDist0 = null; }
+  else if (e.touches.length === 1) {
+    pinchDist0 = null;
+    drag = true;
+    lastXY = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+});
+
+window.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 2 && pinchDist0 !== null) {
+    // Pinch zoom
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const delta = pinchDist0 - dist;
+    camDist = Math.max(3.0, Math.min(14, camDist + delta * 0.018));
+    pinchDist0 = dist;
+  } else if (e.touches.length === 1 && drag) {
+    // Rotate
+    tSph.th -= (e.touches[0].clientX - lastXY.x) * 0.005;
+    tSph.ph = Math.max(0.25, Math.min(Math.PI - 0.25, tSph.ph + (e.touches[0].clientY - lastXY.y) * 0.005));
+    lastXY = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+}, { passive: false });
+
+// Mouse wheel zoom
+canvas.addEventListener('wheel', e => {
+  camDist = Math.max(3.0, Math.min(14, camDist + e.deltaY * 0.01));
+}, { passive: true });
 
 // Animation
 let baseRot=0, time=0, frames=0, fpsT=performance.now();
